@@ -1,0 +1,25 @@
+.DS_Store
+reason/
+cubase/
+
+# build outputs
+vst_screens
+dist/
+build/
+*.zip
+*.dSYM/
+*.o
+*.a
+
+# local logs / artifacts
+*.log
+
+# VST3 SDK (fetched locally via script)
+third_party/vst3sdk/
+
+# editor/OS noise
+.idea/
+.vscode/
+.clangd/
+*.xcuserstate
+DerivedData/
