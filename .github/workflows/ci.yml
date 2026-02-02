@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch VST3 SDK
+        run: bash ./scripts/bootstrap_vst3sdk.sh
+
+      - name: Build (arm64)
+        run: bash ./build.sh
+        env:
+          ARCHS: arm64
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vst_screens-macos-arm64
+          path: vst_screens

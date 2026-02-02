@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        type: string
+      draft:
+        description: "Create as draft release"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch VST3 SDK
+        run: bash ./scripts/bootstrap_vst3sdk.sh
+
+      - name: Build (arm64)
+        run: bash ./build.sh
+        env:
+          ARCHS: arm64
+
+      - name: Package
+        run: bash ./scripts/package_release.sh
+        env:
+          VERSION: ${{ inputs.version }}
+
+      - name: Create tag (if missing)
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$VERSION" != v* ]]; then
+            echo "VERSION must start with 'v' (example: v1.0.0). Got: $VERSION" >&2
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            echo "Tag already exists: $VERSION"
+          else
+            git tag -a "$VERSION" -m "$VERSION"
+            git push origin "$VERSION"
+          fi
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" dist/*.zip --clobber
+          else
+            if [[ "${DRAFT:-false}" == "true" ]]; then
+              gh release create "$VERSION" dist/*.zip --title "$VERSION" --draft
+            else
+              gh release create "$VERSION" dist/*.zip --title "$VERSION"
+            fi
+          fi
