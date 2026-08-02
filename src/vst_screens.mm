@@ -48,6 +48,10 @@ namespace {
 constexpr const char* kDefaultReasonDir = "reason";
 constexpr const char* kDefaultCubaseDir = "cubase";
 
+// Some plugins call chdir() while loading, which breaks CWD-relative output paths.
+// Captured once at startup, before any plugin binary is loaded.
+static std::string gOutputBaseDir = ".";
+
 struct ImageSize
 {
 	int width {0};
@@ -709,27 +713,28 @@ private:
 
 static void ensureDirs ()
 {
-	std::filesystem::create_directories (kDefaultReasonDir);
-	std::filesystem::create_directories (kDefaultCubaseDir);
+	std::filesystem::create_directories (gOutputBaseDir + "/" + kDefaultReasonDir);
+	std::filesystem::create_directories (gOutputBaseDir + "/" + kDefaultCubaseDir);
 }
 
 static NSString* reasonBrowserPath (const PluginClass& pc)
 {
 	const auto safeName = sanitizeFilename (pc.name);
-	return [NSString stringWithFormat:@"./%s/vst3.%s.%s_browser.png", kDefaultReasonDir,
-	                                  pc.cidHex.c_str (), safeName.c_str ()];
+	return [NSString stringWithFormat:@"%s/%s/vst3.%s.%s_browser.png", gOutputBaseDir.c_str (),
+	                                  kDefaultReasonDir, pc.cidHex.c_str (), safeName.c_str ()];
 }
 
 static NSString* reasonDevicePath (const PluginClass& pc)
 {
 	const auto safeName = sanitizeFilename (pc.name);
-	return [NSString stringWithFormat:@"./%s/vst3.%s.%s_device.png", kDefaultReasonDir,
-	                                  pc.cidHex.c_str (), safeName.c_str ()];
+	return [NSString stringWithFormat:@"%s/%s/vst3.%s.%s_device.png", gOutputBaseDir.c_str (),
+	                                  kDefaultReasonDir, pc.cidHex.c_str (), safeName.c_str ()];
 }
 
 static NSString* cubasePath (const PluginClass& pc)
 {
-	return [NSString stringWithFormat:@"./%s/%s.png", kDefaultCubaseDir, pc.cidHex.c_str ()];
+	return [NSString stringWithFormat:@"%s/%s/%s.png", gOutputBaseDir.c_str (), kDefaultCubaseDir,
+	                                  pc.cidHex.c_str ()];
 }
 
 static int scanWorker (const std::string& modulePath, unsigned timeoutSeconds)
@@ -1269,6 +1274,11 @@ int main (int argc, char* argv[])
 {
 	@autoreleasepool
 	{
+		std::error_code cwdErr;
+		const auto cwd = std::filesystem::current_path (cwdErr);
+		if (!cwdErr)
+			gOutputBaseDir = cwd.string ();
+
 		std::vector<std::string> args;
 		args.reserve (static_cast<size_t> (argc));
 		for (int i = 0; i < argc; i++)
